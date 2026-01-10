@@ -5,18 +5,20 @@ A web scraping workflow that uses **LangGraph** for orchestration, **FireCrawl**
 ## Overview
 
 This project implements an agentic scraping pipeline that:
-1. **Scrapes URLs** using FireCrawl's intelligent crawling capabilities
-2. **Validates content quality** using LLM-based scoring (0-10 scale)
-3. **Filters content** based on minimum word count and quality scores
-4. **Saves results** to JSONL format with metadata
+1. **Maps website URLs** using FireCrawl's site mapping to discover article URLs
+2. **Crawls and scrapes** content from discovered URLs using FireCrawl
+3. **Validates content quality** using LLM-based scoring (0-10 scale)
+4. **Filters content** based on minimum word count and quality scores
+5. **Saves results** to structured JSON/JSONL files with metadata
 
 The workflow is orchestrated using **LangGraph**, which provides a stateful, graph-based approach to managing the scraping pipeline.
 
 ## Features
 
-- 🔍 **Intelligent Scraping**: Uses FireCrawl to crawl websites and extract content
+- 🗺️ **Site Mapping**: Automatically discovers article URLs from websites using FireCrawl
+- 🔍 **Intelligent Scraping**: Uses FireCrawl to crawl and extract content from discovered URLs
 - 🤖 **LLM Quality Control**: Validates and scores content quality using OpenAI
-- 📊 **Structured Output**: Saves scraped content to JSONL with metadata
+- 📊 **Structured Output**: Saves URLs to JSON and content to JSONL with metadata
 - 🔄 **Stateful Workflow**: LangGraph manages the entire pipeline state
 - 📝 **Comprehensive Logging**: Detailed logs for workflow execution and LLM interactions
 
@@ -61,11 +63,13 @@ The workflow is orchestrated using **LangGraph**, which provides a stateful, gra
 ```
 agentic_project/
 ├── run.py                 # Main entry point and LangGraph workflow
-├── scrape_firecrawl.py    # FireCrawl scraping node
+├── scrape_firecrawl.py    # FireCrawl mapping and crawling nodes
 ├── src/
 │   ├── objects.py         # ScrapeState TypedDict definition
 │   └── utils.py          # Utility functions (URL cleaning, etc.)
-├── data/                  # Output directory for scraped JSONL files
+├── data/                  # Output directory
+│   ├── urls/             # Saved URL lists (JSON format)
+│   └── text/             # Scraped content (JSONL format)
 ├── logs/                  # Log files
 │   ├── langgraph.log     # LangGraph workflow logs
 │   └── scrape.log        # General scraping logs
@@ -77,7 +81,7 @@ agentic_project/
 
 ### Basic Usage
 
-1. **Edit the base URL** in `run.py` (line ~125):
+1. **Edit the base URL** in `run.py` (line ~126):
    ```python
    base = "https://www.growth-memo.com"  # change if needed
    ```
@@ -87,6 +91,8 @@ agentic_project/
    state: ScrapeState = {
        "base_url": base,
        "queue": [base],
+       "urls_path": f"data/urls/urls_{timestamp}_{site}.json",
+       "out_path": f"data/text/scraped_{timestamp}_{site}.jsonl",
        "max_posts": 3,        # Number of pages to scrape
        "min_words": 400,      # Minimum word count to save
        # ... other settings
@@ -100,7 +106,12 @@ agentic_project/
 
 ### Output
 
-Scraped content is saved to `data/scraped_<timestamp>_<domain>.jsonl` with the following structure:
+The pipeline generates two types of output files:
+
+1. **URLs file**: `data/urls/urls_<timestamp>_<domain>.json` - List of discovered article URLs
+2. **Content file**: `data/text/scraped_<timestamp>_<domain>.jsonl` - Scraped content with metadata
+
+Each line in the JSONL file contains:
 
 ```json
 {
@@ -122,21 +133,28 @@ Scraped content is saved to `data/scraped_<timestamp>_<domain>.jsonl` with the f
 
 ## Workflow
 
-The LangGraph workflow consists of two main nodes:
+The LangGraph workflow consists of three main nodes:
 
-1. **`scrape_urls`** (FireCrawl):
-   - Takes URLs from the queue
-   - Uses FireCrawl to crawl and extract content
+1. **`map_urls`** (Site Mapping):
+   - Maps the website using FireCrawl to discover all URLs
+   - Filters for article URLs (containing `/p/` in path)
+   - Limits to `max_posts` URLs
+   - Saves URLs to `data/urls/urls_<timestamp>_<domain>.json`
+
+2. **`crawl_urls`** (Content Scraping):
+   - Reads URLs from the saved JSON file
+   - Uses FireCrawl to scrape content from each URL
+   - Extracts content in markdown format
    - Stores Documents in state
 
-2. **`validate_and_save`** (Quality Control):
+3. **`validate_and_save`** (Quality Control):
    - Processes each Document
    - Filters by minimum word count
    - Validates content quality using LLM (0-10 score)
-   - Saves valid content to JSONL
+   - Saves valid content to `data/text/scraped_<timestamp>_<domain>.jsonl`
 
 ```
-scrape_urls → validate_and_save → END
+map_urls → crawl_urls → validate_and_save → END
 ```
 
 ## Configuration
