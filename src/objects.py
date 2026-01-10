@@ -6,6 +6,7 @@ class ScrapeState(TypedDict):
     base_url: str  # website url
     queue: List[str] # urls to be scraped
     seen: Set[str] # urls that have been scraped
+    urls_path: str # path to save the URLs JSON file
     out_path: str # path to save the scraped data
     max_posts: int # maximum number of posts to scrape
     min_words: int # minimum number of words in a post

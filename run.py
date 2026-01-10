@@ -4,13 +4,14 @@ import os
 import json
 import hashlib
 from dotenv import load_dotenv
+
+load_dotenv()
+
 from langgraph.graph import StateGraph, END
 from langchain_openai import ChatOpenAI
 from src.utils import _clean_site_name
 from src.objects import ScrapeState
-from scrape_firecrawl import firecrawl_scrape_urls
-
-load_dotenv() # load environment variables from .env file
+from scrape_firecrawl import firecrawl_map_urls, firecrawl_crawl_urls
 os.makedirs('logs', exist_ok=True)
 os.makedirs('data', exist_ok=True)
 logging.basicConfig(level=logging.INFO, filename='logs/scrape.log')
@@ -111,10 +112,12 @@ Example response:
 def build_graph():
     """Workflow: scrape URLs with FireCrawl -> validate and save Documents."""
     g = StateGraph(ScrapeState)
-    g.add_node("scrape_urls", firecrawl_scrape_urls)
+    g.add_node("map_urls", firecrawl_map_urls)
+    g.add_node("crawl_urls", firecrawl_crawl_urls)
     g.add_node("validate_and_save", validate_and_save_content)
-    g.set_entry_point("scrape_urls")
-    g.add_edge("scrape_urls", "validate_and_save")
+    g.set_entry_point("map_urls")
+    g.add_edge("map_urls", "crawl_urls")
+    g.add_edge("crawl_urls", "validate_and_save")
     g.add_edge("validate_and_save", END)
     return g.compile()
 
@@ -125,7 +128,8 @@ if __name__ == "__main__":
         "base_url": base,
         "queue": [base],  # Start with base URL for FireCrawl
         "seen": set(),
-        "out_path": f"data/scraped_{time.strftime('%Y%m%d%H%M%S')}_{_clean_site_name(base)}.jsonl",
+        "urls_path": f"data/urls/urls_{time.strftime('%Y%m%d%H%M%S')}_{_clean_site_name(base)}.json",
+        "out_path": f"data/text/scraped_{time.strftime('%Y%m%d%H%M%S')}_{_clean_site_name(base)}.jsonl",
         "max_posts": 3,
         "min_words": 400,
         "errors": [],
